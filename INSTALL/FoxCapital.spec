@@ -7,16 +7,28 @@
 import os
 import sys
 
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
+
 # SPECPATH = carpeta de este archivo (INSTALL/). ROOT = su carpeta padre.
 ROOT = os.path.abspath(os.path.join(SPECPATH, os.pardir))
+
+# ---------------------------------------------------------------------------
+# cryptography (used by pdfplumber/pdfminer) bundles native extensions
+# (e.g. the Rust-backed _rust module) that PyInstaller cannot discover
+# through static analysis because they are loaded via importlib/ctypes at
+# runtime. Without them the frozen app crashes with
+# ImportError: DLL load failed while importing _rust.
+# ---------------------------------------------------------------------------
+_crypto_binaries = collect_dynamic_libs("cryptography")
+_crypto_hidden = collect_submodules("cryptography")
 
 
 a = Analysis(
     [os.path.join(ROOT, 'SOURCE', 'fox.py')],
     pathex=[os.path.join(ROOT, 'SOURCE')],
-    binaries=[],
+    binaries=_crypto_binaries,
     datas=[],
-    hiddenimports=['scraper', 'requests', 'bs4', 'pdfplumber', 'pdfminer', 'tkinter', 'tkinter.ttk', 'tkinter.filedialog', 'tkinter.messagebox', 'tkinter.simpledialog'],
+    hiddenimports=['scraper', 'requests', 'bs4', 'pdfplumber', 'pdfminer', 'tkinter', 'tkinter.ttk', 'tkinter.filedialog', 'tkinter.messagebox', 'tkinter.simpledialog'] + _crypto_hidden,
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
