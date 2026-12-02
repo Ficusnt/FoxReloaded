@@ -13,7 +13,8 @@ FoxCapital.exe
 
 # Carpetas innecesarias
 PLANILLAS/
-TABLAS/
+TABLAS/*
+!TABLAS/config.txt
 
 # Entorno virtual de Linux (creado por install.sh)
 .venv/
@@ -21,3 +22,6 @@ TABLAS/
 # Python
 __pycache__/
 *.pyc
+
+#Codegraph
+codegraph/

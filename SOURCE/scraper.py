@@ -120,6 +120,41 @@ def leer_configuracion():
     return retencion, tablas
 
 
+def guardar_configuracion(retencion, tablas):
+    """Escribe TABLAS/config.txt con la retencion y la lista de tablas.
+
+    Las tablas se agrupan por prefijo (parte antes del primer '_') con
+    un comentario de seccion por grupo, y la retencion va al final del
+    archivo, igual que en el config.txt original.
+    """
+    # Agrupar por prefijo (parte antes del primer '_')
+    grupos = {}
+    orden = []
+    for t in tablas:
+        prefijo = t["name"].split("_", 1)[0].upper()
+        if prefijo not in grupos:
+            grupos[prefijo] = []
+            orden.append(prefijo)
+        grupos[prefijo].append(t)
+
+    lines = [
+        "# ============================================================",
+        "#  FoxCapital - tablas a actualizar desde agendae.com.ar",
+        "# ============================================================",
+        "",
+    ]
+    for prefijo in orden:
+        lines.append(f"# {prefijo}")
+        for t in grupos[prefijo]:
+            lines.append(f"{t['name']} = {t['url']}")
+        lines.append("")
+    lines.append(f"retencion = {retencion}")
+    lines.append("")
+
+    with open(TABLAS_CONFIG, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+
+
 def leer_credenciales():
     if not os.path.exists(CONFIG_CFG):
         raise FileNotFoundError(

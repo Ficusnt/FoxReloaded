@@ -1,0 +1,17 @@
+; ============================================================
+;  FoxCapital - credenciales de agendae.com.ar
+; ============================================================
+; COPIA este archivo a agendae.cfg (en la raiz del proyecto)
+; y completá con tus datos reales.
+;
+; IMPORTANTE: agendae.cfg esta en .gitignore y NUNCA debe
+; subirse al repositorio con credenciales de verdad.
+;
+; Las contraseñas se guardan en texto plano. Si eso te
+; preocupa, usá una contraseña dedicada solo para este sitio.
+; ============================================================
+
+[agendae]
+usuario = TU_USUARIO_AQUI
+password = TU_CONTRASENA_AQUI
+url = https://www.agendae.com.ar/

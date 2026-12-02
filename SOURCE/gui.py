@@ -90,6 +90,104 @@ def _fox():
     return fox
 
 
+_scraper_module = None
+
+def _import_scraper():
+    """Import scraper module — cached after first call."""
+    global _scraper_module
+    if _scraper_module is not None:
+        return _scraper_module
+    src = os.path.dirname(os.path.abspath(__file__))
+    if src not in sys.path:
+        sys.path.insert(0, src)
+    import scraper
+    _scraper_module = scraper
+    return scraper
+
+
+# ---------------------------------------------------------------------------
+# Credenciales de agendae.com.ar (primera ejecucion)
+# ---------------------------------------------------------------------------
+def _agendae_cfg_path():
+    """Ruta de agendae.cfg segun el BASE_PATH del modulo fox."""
+    return os.path.join(_fox().BASE_PATH, "agendae.cfg")
+
+
+def _prompt_agendae_credentials(parent):
+    """Pide al usuario sus credenciales de agendae.com.ar y las guarda
+    en agendae.cfg. Devuelve True si se escribio el archivo, False si cancelo."""
+    dlg = tk.Toplevel(parent)
+    dlg.title("FOX — Primer uso: credenciales de agendae.com.ar")
+    dlg.configure(bg=BG)
+    dlg.resizable(False, False)
+    dlg.transient(parent)
+    dlg.grab_set()
+
+    tk.Label(dlg, text="Configuracion del scraper", font=FONT_TITLE,
+             bg=BG, fg=FG_DARK).pack(pady=(20, 4))
+    tk.Label(dlg, text="No se encontro agendae.cfg. Ingresá tus credenciales de "
+                       "agendae.com.ar para poder actualizar las tablas.",
+             font=FONT_NORMAL, bg=BG, fg="#555", wraplength=360,
+             justify="center").pack(pady=(0, 16), padx=20)
+
+    form = tk.Frame(dlg, bg=BG)
+    form.pack(padx=20, pady=(0, 16))
+
+    def _field(label, default=""):
+        tk.Label(form, text=label, font=FONT_BOLD, bg=BG, fg=FG_DARK).pack(anchor="w", pady=(8, 2))
+        e = tk.Entry(form, font=FONT_NORMAL, width=34, relief="solid", bd=1)
+        e.pack(fill="x")
+        e.insert(0, default)
+        return e
+
+    e_usuario = _field("Usuario")
+    e_password = _field("Contraseña")
+    e_url = _field("URL del sitio", "https://www.agendae.com.ar/")
+    e_usuario.focus_set()
+
+    resultado = {"ok": False}
+
+    def _guardar():
+        usuario = e_usuario.get().strip()
+        password = e_password.get().strip()
+        url = e_url.get().strip() or "https://www.agendae.com.ar/"
+        if not usuario or not password:
+            messagebox.showwarning("Datos incompletos",
+                                   "Ingresá usuario y contraseña.", parent=dlg)
+            return
+        import configparser
+        cfg = configparser.ConfigParser()
+        cfg["agendae"] = {"usuario": usuario, "password": password, "url": url}
+        try:
+            with open(_agendae_cfg_path(), "w", encoding="utf-8") as f:
+                cfg.write(f)
+            resultado["ok"] = True
+        except OSError as exc:
+            messagebox.showerror("No se pudo guardar",
+                                 f"No se pudo escribir agendae.cfg:\n{exc}", parent=dlg)
+            return
+        dlg.destroy()
+
+    def _cancelar():
+        dlg.destroy()
+
+    bb = tk.Frame(dlg, bg=BG)
+    bb.pack(pady=(0, 20))
+    _styled_btn(bb, "Guardar y continuar", _guardar, ACCENT, 16).pack(side="left", padx=(0, 8))
+    _styled_btn(bb, "Cancelar", _cancelar, BTN_NEUTRAL, 12).pack(side="left")
+
+    dlg.wait_window(dlg)
+    return resultado["ok"]
+
+
+def _ensure_agendae_cfg(parent):
+    """Si no existe agendae.cfg, pide credenciales al usuario y las crea.
+    Devuelve True si el archivo existe (ya estaba o se acaba de crear), False si cancelo."""
+    if os.path.exists(_agendae_cfg_path()):
+        return True
+    return _prompt_agendae_credentials(parent)
+
+
 # ===========================================================================
 # DATA EDITOR
 # ===========================================================================
@@ -712,6 +810,318 @@ class PercentOptions(tk.Frame):
 
 
 # ===========================================================================
+# SCRAPER CONFIG
+# ===========================================================================
+
+class ScraperConfig(tk.Frame):
+    """Editor para TABLAS/config.txt: retencion, lista de tablas y ejecucion del scraper.
+
+    Modelado sobre DataEditor: filas scrollables con Nombre y URL, botones + / - en
+    cada fila, y guardado automatico (debounced) de config.txt en cada cambio.
+    """
+
+    _MAX_H_FRAC = 0.88
+
+    def __init__(self, parent, on_back=None, on_done=None, on_resize=None):
+        super().__init__(parent, bg=BG)
+        self._on_back_cb = on_back or (lambda: None)
+        self._on_done_cb = on_done or (lambda: None)
+        self._on_resize = on_resize
+        self._entries = []   # list of dicts, one per row
+        self._persist_after_id = None
+        self._ret_var = None
+        self._build_ui()
+        self._load_config()
+        # Siempre dejar una fila vacia al final para agregar nuevas entradas
+        self._add_row()
+        self._chrome_h = None
+
+    def fit(self):
+        """Resize the outer master window to match this view's content."""
+        self._auto_resize()
+
+    def _escape(self):
+        self._on_back_cb()
+
+    # ------------------------------------------------------------------
+    # Crash-recovery persistence (auto-save config.txt on any change)
+    # ------------------------------------------------------------------
+    def _persist_config(self):
+        """Debounced write of current rows + retention to config.txt."""
+        if self._persist_after_id is not None:
+            self.after_cancel(self._persist_after_id)
+        self._persist_after_id = self.after(300, self._do_persist)
+
+    def _do_persist(self):
+        """Write current retention and rows to config.txt."""
+        self._persist_after_id = None
+        try:
+            retencion = int(self._ret_var.get().strip())
+        except ValueError:
+            retencion = 6
+            self._ret_var.set("6")
+        scraper = _import_scraper()
+        rows = []
+        for row in self._entries:
+            name = row["name_var"].get().strip()
+            url = row["url_var"].get().strip()
+            if name and url:
+                rows.append({"name": name, "url": url})
+        try:
+            scraper.guardar_configuracion(retencion, rows)
+        except Exception:
+            pass  # best effort; config will be retried on next change
+
+    def _on_entry_change(self):
+        """Called when any row field changes: persist, recolor, and ensure an empty row at the bottom."""
+        self._persist_config()
+        self._recolor()
+        # Si la ultima fila tiene contenido, agregar una vacia despues
+        if self._entries:
+            last = self._entries[-1]
+            if last["name_var"].get().strip() and last["url_var"].get().strip():
+                self._add_row()
+
+    # ------------------------------------------------------------------
+    # UI
+    # ------------------------------------------------------------------
+    def _build_ui(self):
+        _draw_workflow_ribbon(self, step=2)
+
+        tk.Label(self, text="Configuracion del scraper", font=FONT_TITLE,
+                 bg=BG, fg=FG_DARK).pack(pady=(16, 2))
+        tk.Label(self, text="Editar TABLAS/config.txt", font=FONT_SMALL,
+                 bg=BG, fg="#666").pack(pady=(0, 8))
+
+        tk.Label(self, text="Tablas configuradas:", font=FONT_BOLD,
+                 bg=BG, fg=FG_DARK).pack(anchor="w", padx=20, pady=(12, 2))
+
+        # Header — extra column for the action buttons
+        hdr = tk.Frame(self, bg=ACCENT)
+        hdr.pack(fill="x", padx=20)
+        for txt, w in (("Nombre", 22), ("URL", 44), ("", 10)):
+            tk.Label(hdr, text=txt, width=w, bg=ACCENT, fg=FG_LIGHT,
+                     font=FONT_BOLD, anchor="w").pack(side="left", padx=6, pady=4)
+
+        outer = tk.Frame(self, bg=BG)
+        outer.pack(fill="both", expand=True, padx=20, pady=(0, 4))
+        self._canvas = tk.Canvas(outer, bg=BG_TABLE, highlightthickness=1,
+                                 highlightbackground=BORDER)
+        sb = tk.Scrollbar(outer, orient="vertical", command=self._canvas.yview)
+        self._canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        self._canvas.pack(side="left", fill="both", expand=True)
+
+        self._rf = tk.Frame(self._canvas, bg=BG_TABLE)
+        self._cw = self._canvas.create_window((0, 0), window=self._rf, anchor="nw")
+        self._rf.bind("<Configure>", lambda e: self._canvas.configure(
+            scrollregion=self._canvas.bbox("all")))
+        self._canvas.bind("<Configure>", lambda e: self._canvas.itemconfig(
+            self._cw, width=e.width))
+        self._canvas.bind("<MouseWheel>", self._on_scroll)
+
+        # Retencion (debajo de las tablas)
+        rf = tk.Frame(self, bg=BG)
+        rf.pack(fill="x", padx=20, pady=(8, 0))
+        tk.Label(rf, text="Retencion de snapshots (meses):", font=FONT_BOLD,
+                 bg=BG, fg=FG_DARK).pack(anchor="w")
+        self._ret_var = tk.StringVar(value="6")
+        tk.Entry(rf, textvariable=self._ret_var, font=FONT_NORMAL,
+                 width=10, relief="solid", bd=1).pack(anchor="w", pady=(2, 0))
+        self._ret_var.trace_add("write", lambda *_: self._on_entry_change())
+
+        # Barra inferior
+        bb = tk.Frame(self, bg=BG)
+        bb.pack(fill="x", padx=20, pady=(4, 16))
+        _styled_btn(bb, "Volver", self._on_back_cb, BTN_NEUTRAL, 10).pack(side="right", padx=(0, 6))
+        _styled_btn(bb, "Ejecutar scraper ahora", self._run_scraper, ACCENT, 16).pack(side="right")
+
+    # ------------------------------------------------------------------
+    # Row management
+    # ------------------------------------------------------------------
+    def _row_bg(self, idx):
+        return BG_TABLE if idx % 2 == 0 else ROW_ALT
+
+    def _add_row(self, name_val="", url_val="", insert_after=None):
+        """Append a new row, or insert it immediately after insert_after index."""
+        if insert_after is None:
+            idx = len(self._entries)
+        else:
+            idx = insert_after + 1
+
+        bg = self._row_bg(idx)
+        frm = tk.Frame(self._rf, bg=bg)
+
+        if insert_after is None or idx >= len(self._entries):
+            frm.pack(fill="x")
+        else:
+            frm.pack(fill="x", after=self._entries[insert_after]["frame"])
+
+        nv = tk.StringVar(value=name_val)
+        uv = tk.StringVar(value=url_val)
+        nv.trace_add("write", lambda *_: self._on_entry_change())
+        uv.trace_add("write", lambda *_: self._on_entry_change())
+
+        ne = tk.Entry(frm, textvariable=nv, font=FONT_NORMAL,
+                      width=22, relief="solid", bd=1)
+        ne.pack(side="left", padx=4, pady=3)
+
+        ue = tk.Entry(frm, textvariable=uv, font=FONT_NORMAL,
+                      width=44, relief="solid", bd=1)
+        ue.pack(side="left", padx=4, pady=3)
+
+        btn_del = tk.Button(frm, text="-", font=("Segoe UI", 9, "bold"),
+                            bg=BTN_DANGER, fg=FG_LIGHT, relief="flat", bd=0,
+                            padx=5, pady=2, cursor="hand2", width=2)
+        btn_add = tk.Button(frm, text="+", font=("Segoe UI", 9, "bold"),
+                            bg=ACCENT, fg=FG_LIGHT, relief="flat", bd=0,
+                            padx=5, pady=2, cursor="hand2", width=2)
+        btn_add.pack(side="right", padx=(0, 4), pady=3)
+        btn_del.pack(side="right", padx=(0, 2), pady=3)
+
+        row = {
+            "frame": frm,
+            "name_var": nv,
+            "url_var": uv,
+            "name_entry": ne,
+            "url_entry": ue,
+            "btn_del": btn_del,
+            "btn_add": btn_add,
+        }
+
+        self._entries.insert(idx, row)
+        self._wire_row(idx)
+        self._bind_scroll_recursive(frm)
+        self._renumber()
+        self.after(50, lambda: self._canvas.yview_moveto(1.0))
+        self.after(60, self._auto_resize)
+
+    def _wire_row(self, idx):
+        """Attach button commands for the row at idx."""
+        row = self._entries[idx]
+
+        def del_cmd(r=row, i=idx):
+            if len(self._entries) == 1:
+                r["name_var"].set("")
+                r["url_var"].set("")
+                r["name_entry"].focus_set()
+                return
+            r["frame"].destroy()
+            self._entries.remove(r)
+            self._renumber()
+            self._recolor()
+            self._persist_config()
+            self.after(60, self._auto_resize)
+
+        def add_cmd(r=row):
+            i = self._entries.index(r)
+            self._add_row(insert_after=i)
+
+        row["btn_del"].config(command=del_cmd)
+        row["btn_add"].config(command=add_cmd)
+
+    def _renumber(self):
+        pass  # row numbers not needed for scraper config
+
+    def _recolor(self):
+        for i, row in enumerate(self._entries):
+            bg = self._row_bg(i)
+            row["frame"].config(bg=bg)
+
+    # ------------------------------------------------------------------
+    # Scroll helpers
+    # ------------------------------------------------------------------
+    def _on_scroll(self, event):
+        if event.delta:
+            self._canvas.yview_scroll(-1 * (event.delta // 120), "units")
+        elif event.num == 4:
+            self._canvas.yview_scroll(-1, "units")
+        elif event.num == 5:
+            self._canvas.yview_scroll(1, "units")
+
+    def _bind_scroll_recursive(self, widget):
+        """Bind MouseWheel on widget and all its descendants."""
+        widget.bind("<MouseWheel>", self._on_scroll)
+        widget.bind("<Button-4>", self._on_scroll)
+        widget.bind("<Button-5>", self._on_scroll)
+        for child in widget.winfo_children():
+            self._bind_scroll_recursive(child)
+
+    # ------------------------------------------------------------------
+    # Auto-resize window to content
+    # ------------------------------------------------------------------
+    def _auto_resize(self):
+        self.update_idletasks()
+        max_h = int(self.winfo_screenheight() * self._MAX_H_FRAC)
+        if self._chrome_h is None:
+            self._chrome_h = self.winfo_reqheight() - self._canvas.winfo_reqheight()
+        avail_content = max(max_h - self._chrome_h, 50)
+        content_h = min(self._rf.winfo_reqheight(), avail_content)
+        self._canvas.configure(height=content_h)
+        w = max(self.winfo_reqwidth(), self._rf.winfo_reqwidth() + 60)
+        h = self._chrome_h + content_h
+        if self._on_resize:
+            self._on_resize(w, h)
+
+    # ------------------------------------------------------------------
+    # Carga de config.txt
+    # ------------------------------------------------------------------
+    def _load_config(self):
+        scraper = _import_scraper()
+        try:
+            retencion, tablas = scraper.leer_configuracion()
+        except FileNotFoundError:
+            self._ret_var.set("6")
+            self._entries = []
+            return
+        except Exception as e:
+            messagebox.showerror("Error", f"No se pudo leer config.txt:\n{e}", parent=self)
+            return
+        self._ret_var.set(str(retencion))
+        self._entries = []
+        for t in tablas:
+            self._add_row(name_val=t["name"], url_val=t["url"])
+
+    # ------------------------------------------------------------------
+    # Ejecutar scraper
+    # ------------------------------------------------------------------
+    def _run_scraper(self):
+        scraper = _import_scraper()
+        win = tk.Toplevel(self)
+        win.title("Actualizando tablas...")
+        win.configure(bg=BG)
+        win.grab_set()
+        tk.Label(win, text="Conectando con el servidor...",
+                 font=FONT_NORMAL, bg=BG, fg=FG_DARK, wraplength=360).pack(pady=(40, 16))
+        bar = ttk.Progressbar(win, mode="indeterminate", length=300)
+        bar.pack(padx=50)
+        bar.start(12)
+        win.update_idletasks()
+        w = max(win.winfo_reqwidth(), 400)
+        h = win.winfo_reqheight()
+        win.resizable(False, False)
+        _center(win, w, h)
+
+        def run():
+            try:
+                scraper.run_scrape()
+                win.after(0, lambda: _done(True, None))
+            except Exception as exc:
+                win.after(0, lambda e=exc: _done(False, e))
+
+        def _done(ok, exc):
+            bar.stop()
+            win.destroy()
+            if ok:
+                messagebox.showinfo("Listo", "Tablas actualizadas correctamente.", parent=self)
+            else:
+                messagebox.showerror("Error",
+                                     f"No se pudieron actualizar las tablas:\n{exc}", parent=self)
+
+        threading.Thread(target=run, daemon=True).start()
+
+
+# ===========================================================================
 # MAIN WINDOW
 # ===========================================================================
 
@@ -854,39 +1264,19 @@ class MainWindow(tk.Tk):
         self.destroy()
 
     def _run_scraper(self):
-        win = tk.Toplevel(self)
-        win.title("Actualizando tablas...")
-        win.configure(bg=BG)
-        win.grab_set()
-        tk.Label(win, text="Conectando con el servidor...",
-                 font=FONT_NORMAL, bg=BG, fg=FG_DARK, wraplength=360).pack(pady=(40, 16))
-        bar = ttk.Progressbar(win, mode="indeterminate", length=300)
-        bar.pack(padx=50)
-        bar.start(12)
-        win.update_idletasks()
-        w = max(win.winfo_reqwidth(), 400)
-        h = win.winfo_reqheight()
-        win.resizable(False, False)
-        _center(win, w, h)
-
-        def run():
-            try:
-                import scraper
-                scraper.run_scrape()
-                win.after(0, lambda: _done(True, None))
-            except Exception as exc:
-                win.after(0, lambda e=exc: _done(False, e))
-
-        def _done(ok, exc):
-            bar.stop()
-            win.destroy()
-            if ok:
-                messagebox.showinfo("Listo", "Tablas actualizadas correctamente.", parent=self)
-            else:
-                messagebox.showerror("Error",
-                                     f"No se pudieron actualizar las tablas:\n{exc}", parent=self)
-
-        threading.Thread(target=run, daemon=True).start()
+        """Open the scraper configuration view (edit TABLAS/config.txt + run scraper)."""
+        # Primera ejecucion: pedir credenciales de agendae.com.ar si faltan
+        if not _ensure_agendae_cfg(self):
+            return  # El usuario cancelo; no abrimos la vista del scraper
+        sc = ScraperConfig(
+            self,
+            on_back=self._show_menu,
+            on_done=self._show_menu,
+            on_resize=lambda w, h: _center(self, w, h),
+        )
+        self.title("FOX — Configuracion del scraper")
+        self.resizable(False, False)
+        self._set_view(sc)
 
 
 # ===========================================================================

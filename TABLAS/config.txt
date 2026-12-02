@@ -1,0 +1,17 @@
+# ============================================================
+#  FoxCapital - tablas a actualizar desde agendae.com.ar
+# ============================================================
+
+# BCRA
+BCRA_ACT_SUM = https://www.agendae.com.ar/listado1.aspx?t=42
+BCRA_ACT_CAP = https://www.agendae.com.ar/listado1.aspx?t=43
+
+# BNA
+BNA_ACT_SUM = https://www.agendae.com.ar/listado1.aspx?t=3
+BNA_ACT_CAP = https://www.agendae.com.ar/listado1.aspx?t=4
+
+# NBSF
+NBSF_ACT_SUM = https://www.agendae.com.ar/listado1.aspx?t=10
+NBSF_ACT_CAP = https://www.agendae.com.ar/listado1.aspx?t=9
+
+retencion = 12
