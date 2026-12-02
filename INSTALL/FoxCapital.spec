@@ -14,9 +14,11 @@ import sys
 # runtime. Without them the frozen app crashes with
 # ImportError: DLL load failed while importing _rust.
 #
-# We import the installed cryptography package and walk its directory to
-# grab every native binary (.dll / .pyd / .so), then explicitly register
-# the dynamically-loaded _rust modules as hidden imports.
+# We walk the installed cryptography package directory and grab every native
+# DLL dependency (.dll) that PyInstaller's static analysis misses. .pyd
+# extensions (like _rust.pyd) are auto-detected by PyInstaller when cryptography
+# is imported; adding them again via binaries creates duplicate entries that
+# mangle the dest path (_rust.pyd\_rust.pyd).
 # ---------------------------------------------------------------------------
 try:
     import cryptography
@@ -28,7 +30,11 @@ _crypto_binaries = []
 if _CRYPTO_ROOT and os.path.isdir(_CRYPTO_ROOT):
     for _root, _dirs, _files in os.walk(_CRYPTO_ROOT):
         for _fname in _files:
-            if _fname.endswith((".dll", ".pyd", ".so", ".dylib")):
+            # .pyd extensions (like _rust.pyd) are auto-detected by PyInstaller
+            # when cryptography is imported; adding them again via binaries
+            # creates duplicate entries that mangle the dest path (_rust.pyd\_rust.pyd).
+            # Only grab the plain .dll dependencies that PyInstaller misses.
+            if _fname.endswith(".dll"):
                 _src = os.path.join(_root, _fname)
                 _rel = os.path.relpath(_src, _CRYPTO_ROOT)
                 _dest = os.path.join("cryptography", _rel)

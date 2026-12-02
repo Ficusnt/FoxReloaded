@@ -54,6 +54,14 @@ jobs:
           .venv/bin/python -m pip install --upgrade pip
           .venv/bin/python -m pip install -r requirements.txt
 
+      - name: Derive version from git tag
+        shell: bash
+        run: |
+          TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "v2.0")
+          VER=${TAG#v}
+          echo "__version__ = \"$VER\"" > SOURCE/_version.py
+          echo "Version derivado del tag: $VER"
+
       - name: Build executable
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then

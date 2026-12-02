@@ -105,6 +105,29 @@ def _import_scraper():
     return scraper
 
 
+def _app_version():
+    """Resuelve la versión de la app.
+
+    Prioridad: modulo _version (generado por CI desde el tag de git) ->
+    archivo VERSION en la raíz -> valor por defecto "2.0".
+    """
+    try:
+        import _version  # generado en build; vive junto a gui.py
+        v = getattr(_version, "__version__", "").strip()
+        if v:
+            return v
+    except Exception:
+        pass
+    try:
+        with open(os.path.join(_fox().BASE_PATH, "VERSION"), "r", encoding="utf-8") as f:
+            v = f.read().strip()
+            if v:
+                return v
+    except OSError:
+        pass
+    return "2.0"
+
+
 # ---------------------------------------------------------------------------
 # Credenciales de agendae.com.ar (primera ejecucion)
 # ---------------------------------------------------------------------------
@@ -1192,7 +1215,7 @@ class MainWindow(tk.Tk):
                 row=i, column=0, sticky="ew", pady=7)
 
         tk.Label(f, text="", bg=BG).pack(expand=True)
-        tk.Label(f, text="v2.0", font=FONT_SMALL, bg=BG, fg="#ccc").pack(pady=(0, 10))
+        tk.Label(f, text=f"v{_app_version()}", font=FONT_SMALL, bg=BG, fg="#ccc").pack(pady=(0, 10))
 
         self.update_idletasks()
         w = max(self.winfo_reqwidth(), 440)
