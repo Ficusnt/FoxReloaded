@@ -7,20 +7,40 @@
 import os
 import sys
 
-from PyInstaller.utils.hooks import collect_dynamic_libs, collect_submodules
-
-# SPECPATH = carpeta de este archivo (INSTALL/). ROOT = su carpeta padre.
-ROOT = os.path.abspath(os.path.join(SPECPATH, os.pardir))
-
 # ---------------------------------------------------------------------------
 # cryptography (used by pdfplumber/pdfminer) bundles native extensions
 # (e.g. the Rust-backed _rust module) that PyInstaller cannot discover
 # through static analysis because they are loaded via importlib/ctypes at
 # runtime. Without them the frozen app crashes with
 # ImportError: DLL load failed while importing _rust.
+#
+# We import the installed cryptography package and walk its directory to
+# grab every native binary (.dll / .pyd / .so), then explicitly register
+# the dynamically-loaded _rust modules as hidden imports.
 # ---------------------------------------------------------------------------
-_crypto_binaries = collect_dynamic_libs("cryptography")
-_crypto_hidden = collect_submodules("cryptography")
+try:
+    import cryptography
+    _CRYPTO_ROOT = os.path.dirname(cryptography.__file__)
+except ImportError:
+    _CRYPTO_ROOT = None
+
+_crypto_binaries = []
+if _CRYPTO_ROOT and os.path.isdir(_CRYPTO_ROOT):
+    for _root, _dirs, _files in os.walk(_CRYPTO_ROOT):
+        for _fname in _files:
+            if _fname.endswith((".dll", ".pyd", ".so", ".dylib")):
+                _src = os.path.join(_root, _fname)
+                _rel = os.path.relpath(_src, _CRYPTO_ROOT)
+                _dest = os.path.join("cryptography", _rel)
+                _crypto_binaries.append((_src, _dest))
+
+_crypto_hidden = [
+    "cryptography.hazmat.primitives.ciphers._rust",
+    "cryptography.hazmat.bindings._rust",
+]
+
+# SPECPATH = carpeta de este archivo (INSTALL/). ROOT = su carpeta padre.
+ROOT = os.path.abspath(os.path.join(SPECPATH, os.pardir))
 
 
 a = Analysis(
