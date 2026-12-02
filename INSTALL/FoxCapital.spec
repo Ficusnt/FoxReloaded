@@ -7,6 +7,8 @@
 import os
 import sys
 
+from PyInstaller.utils.hooks import collect_dynamic_libs
+
 # ---------------------------------------------------------------------------
 # cryptography (used by pdfplumber/pdfminer) bundles native extensions
 # (e.g. the Rust-backed _rust module) that PyInstaller cannot discover
@@ -14,31 +16,11 @@ import sys
 # runtime. Without them the frozen app crashes with
 # ImportError: DLL load failed while importing _rust.
 #
-# We walk the installed cryptography package directory and grab every native
-# DLL dependency (.dll) that PyInstaller's static analysis misses. .pyd
-# extensions (like _rust.pyd) are auto-detected by PyInstaller when cryptography
-# is imported; adding them again via binaries creates duplicate entries that
-# mangle the dest path (_rust.pyd\_rust.pyd).
+# collect_dynamic_libs returns (source, dest) tuples with correct relative
+# destination paths already — no manual path construction needed, and no
+# duplication of .pyd files PyInstaller already auto-detects.
 # ---------------------------------------------------------------------------
-try:
-    import cryptography
-    _CRYPTO_ROOT = os.path.dirname(cryptography.__file__)
-except ImportError:
-    _CRYPTO_ROOT = None
-
-_crypto_binaries = []
-if _CRYPTO_ROOT and os.path.isdir(_CRYPTO_ROOT):
-    for _root, _dirs, _files in os.walk(_CRYPTO_ROOT):
-        for _fname in _files:
-            # .pyd extensions (like _rust.pyd) are auto-detected by PyInstaller
-            # when cryptography is imported; adding them again via binaries
-            # creates duplicate entries that mangle the dest path (_rust.pyd\_rust.pyd).
-            # Only grab the plain .dll dependencies that PyInstaller misses.
-            if _fname.endswith(".dll"):
-                _src = os.path.join(_root, _fname)
-                _rel = os.path.relpath(_src, _CRYPTO_ROOT)
-                _dest = os.path.join("cryptography", _rel)
-                _crypto_binaries.append((_src, _dest))
+_crypto_binaries = collect_dynamic_libs("cryptography")
 
 _crypto_hidden = [
     "cryptography.hazmat.primitives.ciphers._rust",
