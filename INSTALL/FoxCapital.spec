@@ -7,7 +7,7 @@
 import os
 import sys
 
-from PyInstaller.utils.hooks import collect_dynamic_libs
+from PyInstaller.utils.hooks import collect_dynamic_libs, collect_binaries
 
 # ---------------------------------------------------------------------------
 # cryptography (used by pdfplumber/pdfminer) bundles native extensions
@@ -20,7 +20,16 @@ from PyInstaller.utils.hooks import collect_dynamic_libs
 # destination paths already — no manual path construction needed, and no
 # duplication of .pyd files PyInstaller already auto-detects.
 # ---------------------------------------------------------------------------
-_crypto_binaries = collect_dynamic_libs("cryptography")
+_crypto_binaries = collect_dynamic_libs("cryptography") + collect_binaries("cryptography")
+
+# De-duplicate by destination path
+_seen = set()
+_crypto_binaries_unique = []
+for _src, _dest in _crypto_binaries:
+    if _dest not in _seen:
+        _seen.add(_dest)
+        _crypto_binaries_unique.append((_src, _dest))
+_crypto_binaries = _crypto_binaries_unique
 
 _crypto_hidden = [
     "cryptography.hazmat.primitives.ciphers._rust",
@@ -56,7 +65,7 @@ exe = EXE(
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
-    upx=True,
+    upx=False,
     upx_exclude=[],
     runtime_tmpdir=None,
     console=True,
