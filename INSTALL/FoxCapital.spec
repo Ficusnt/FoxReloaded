@@ -7,7 +7,7 @@
 import os
 import sys
 
-from PyInstaller.utils.hooks import collect_dynamic_libs, collect_binaries
+from PyInstaller.utils.hooks import collect_dynamic_libs
 
 # ---------------------------------------------------------------------------
 # cryptography (used by pdfplumber/pdfminer) bundles native extensions
@@ -20,7 +20,7 @@ from PyInstaller.utils.hooks import collect_dynamic_libs, collect_binaries
 # destination paths already — no manual path construction needed, and no
 # duplication of .pyd files PyInstaller already auto-detects.
 # ---------------------------------------------------------------------------
-_crypto_binaries = collect_dynamic_libs("cryptography") + collect_binaries("cryptography")
+_crypto_binaries = collect_dynamic_libs("cryptography")
 
 # De-duplicate by destination path
 _seen = set()
