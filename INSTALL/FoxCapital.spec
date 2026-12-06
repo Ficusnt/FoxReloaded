@@ -16,11 +16,27 @@ from PyInstaller.utils.hooks import collect_dynamic_libs
 # runtime. Without them the frozen app crashes with
 # ImportError: DLL load failed while importing _rust.
 #
-# collect_dynamic_libs returns (source, dest) tuples with correct relative
-# destination paths already — no manual path construction needed, and no
-# duplication of .pyd files PyInstaller already auto-detects.
+# Strategy: collect_dynamic_libs for proper relative paths, PLUS a manual
+# walk that copies every .dll from the cryptography package to the bundle
+# root (destination "."). On Windows, _rust.pyd needs its sibling DLLs
+# discoverable at load time; putting them all at the bundle root alongside
+# the exe is the most reliable way to make that happen.
 # ---------------------------------------------------------------------------
-_crypto_binaries = collect_dynamic_libs("cryptography")
+_crypto_binaries = list(collect_dynamic_libs("cryptography"))
+
+try:
+    import cryptography
+    _CRYPTO_ROOT = os.path.dirname(cryptography.__file__)
+except ImportError:
+    _CRYPTO_ROOT = None
+
+if _CRYPTO_ROOT and os.path.isdir(_CRYPTO_ROOT):
+    for _root, _dirs, _files in os.walk(_CRYPTO_ROOT):
+        for _fname in _files:
+            if _fname.endswith(".dll"):
+                _src = os.path.join(_root, _fname)
+                _dest = os.path.join(".", _fname)  # bundle root
+                _crypto_binaries.append((_src, _dest))
 
 # De-duplicate by destination path
 _seen = set()
