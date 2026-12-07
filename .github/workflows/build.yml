@@ -2,28 +2,97 @@ name: Build FoxCapital
 
 on:
   push:
-    tags: ['release']
+    branches: [main]
+    tags: ['v*', 'test*']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
+  # When pushing to main, auto-create version tag from VERSION file
+  create-tag:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      created: ${{ steps.tag.outputs.created }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Read VERSION and create tag
+        id: tag
+        run: |
+          VER=$(cat VERSION | tr -d '[:space:]')
+          TAG="v${VER}"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists, skipping"
+            echo "created=false" >> $GITHUB_OUTPUT
+          else
+            git config user.name "GitHub Actions"
+            git config user.email "github-actions@github.com"
+            git tag "$TAG"
+            git push origin "$TAG"
+            echo "created=true" >> $GITHUB_OUTPUT
+          fi
+
+  # Build executable - runs on tag pushes, or after tag creation from main
   build:
-    name: Build ${{ matrix.os }}
+    needs: create-tag
+    if: |
+      github.event_name == 'push' && github.ref_type == 'tag' ||
+      needs.create-tag.outputs.created == 'true' ||
+      github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
-
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-tags: true
 
       # ------------------------------------------------------------------
-      # Windows: setup-python gives a pip-manageable Python; run build.py
+      # Diagnose: list all DLLs on the GH Windows runner
       # ------------------------------------------------------------------
+      - name: Diagnose DLLs on GH Windows runner
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python -c "
+            import os, sys
+            print('=== Python prefix:', sys.prefix)
+            dll_dir = os.path.join(sys.prefix, 'DLLs')
+            if os.path.isdir(dll_dir):
+                for f in sorted(os.listdir(dll_dir)):
+                    if f.endswith('.dll'):
+                        print(f'  DLL: {f}')
+            else:
+                print('  (no DLLs dir)')
+            import cryptography
+            crypto_root = os.path.dirname(cryptography.__file__)
+            print('=== cryptography root:', crypto_root)
+            for r, d, f in os.walk(crypto_root):
+                for fn in f:
+                    if fn.endswith(('.dll', '.pyd')):
+                        print(f'  CRYPTO: {os.path.join(r, fn)}')
+            try:
+                import pefile
+                rust_pyd = os.path.join(crypto_root, 'hazmat', 'bindings', '_rust.pyd')
+                if os.path.exists(rust_pyd):
+                    pe = pefile.PE(rust_pyd)
+                    for entry in pe.DIRECTORY_ENTRY_IMPORT:
+                        print(f'  IMPORT: {entry.dll.decode()}')
+            except Exception as e:
+                print(f'  (pefile analysis failed: {e})')
+          "
+
+      # Windows: setup-python
       - name: Set up Python (Windows)
         if: runner.os == 'Windows'
         uses: actions/setup-python@v5
@@ -36,10 +105,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
-      # ------------------------------------------------------------------
-      # Linux: mirror INSTALL/install.sh (venv + python3-tk, since ubuntu
-      # runners are externally-managed under PEP 668 and need tkinter).
-      # ------------------------------------------------------------------
+      # Linux: mirror INSTALL/install.sh
       - name: Install system dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
@@ -61,45 +127,6 @@ jobs:
           echo "version=$VER" >> $GITHUB_OUTPUT
           echo "Building version: $VER"
 
-      # ------------------------------------------------------------------
-      # Diagnose: list all DLLs on the GH Windows runner
-      # ------------------------------------------------------------------
-      - name: Diagnose DLLs on GH Windows runner
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          python -c "
-            import os, sys
-            print('=== Python prefix:', sys.prefix)
-            print('=== DLLs in sys.prefix/DLLs/')
-            dll_dir = os.path.join(sys.prefix, 'DLLs')
-            if os.path.isdir(dll_dir):
-                for f in sorted(os.listdir(dll_dir)):
-                    if f.endswith('.dll'):
-                        print(f'  {f}')
-            else:
-                print('  (no DLLs dir)')
-
-            print('=== DLLs/PDBs in cryptography package')
-            import cryptography
-            crypto_root = os.path.dirname(cryptography.__file__)
-            for r, d, f in os.walk(crypto_root):
-                for fn in f:
-                    if fn.endswith(('.dll', '.pyd')):
-                        print(f'  {os.path.join(r, fn)}')
-
-            print('=== _rust.pyd imports (via pefile)')
-            try:
-                import pefile
-                rust_pyd = os.path.join(crypto_root, 'hazmat', 'bindings', '_rust.pyd')
-                if os.path.exists(rust_pyd):
-                    pe = pefile.PE(rust_pyd)
-                    for entry in pe.DIRECTORY_ENTRY_IMPORT:
-                        print(f'  {entry.dll.decode()}')
-            except Exception as e:
-                print(f'  (could not analyze: {e})')
-          "
-
       - name: Build executable
         shell: bash
         run: |
@@ -117,48 +144,40 @@ jobs:
             FoxCapital*
             debug/warn-FoxCapital.txt
 
-  # ------------------------------------------------------------------
-  # Release: only on the "release" tag. Downloads the two native
-  # executables built above and attaches them to a GitHub Release.
-  # ------------------------------------------------------------------
+  # Release: only on v* tag pushes
   release:
-    name: Create GitHub Release
     needs: build
+    if: github.event_name == 'push' && github.ref_type == 'tag' && startsWith(github.ref_name, 'v')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
       - name: Read VERSION file
         id: version
         shell: bash
         run: |
           VER=$(cat VERSION | tr -d '[:space:]')
           echo "version=$VER" >> $GITHUB_OUTPUT
-
       - name: Download Windows executable
         uses: actions/download-artifact@v4
         with:
           name: FoxCapital-windows-latest
           path: dist-win
-
       - name: Download Linux executable
         uses: actions/download-artifact@v4
         with:
           name: FoxCapital-ubuntu-latest
           path: dist-linux
-
       - name: Stage release assets
         run: |
           mkdir -p release-assets
           cp dist-win/FoxCapital.exe release-assets/FoxCapital.exe
           cp dist-linux/FoxCapital release-assets/FoxCapital-linux
-
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: release
-          name: FoxCapital v${{ steps.version.outputs.version }}
+          tag_name: ${{ github.ref_name }}
+          name: FoxCapital ${{ github.ref_name }}
           generate_release_notes: true
           files: release-assets/*
           draft: false
