@@ -62,6 +62,23 @@ jobs:
           echo "__version__ = \"$VER\"" > SOURCE/_version.py
           echo "Version derivado del tag: $VER"
 
+      # ------------------------------------------------------------------
+      # Diagnose: list all cryptography native binaries on the GH runner
+      # ------------------------------------------------------------------
+      - name: Diagnose cryptography binaries (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          python -c "
+import os, cryptography
+root = os.path.dirname(cryptography.__file__)
+print('cryptography root:', root)
+for r, d, f in os.walk(root):
+    for fn in f:
+        if fn.endswith(('.dll', '.pyd')):
+            print(os.path.join(r, fn))
+          "
+
       - name: Build executable
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
