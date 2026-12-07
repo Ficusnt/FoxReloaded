@@ -20,8 +20,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-tags: true
 
       # ------------------------------------------------------------------
       # Windows: setup-python gives a pip-manageable Python; run build.py
