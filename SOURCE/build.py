@@ -25,7 +25,27 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEC = os.path.join(ROOT, "INSTALL", "FoxCapital.spec")
 DEBUG_DIR = os.path.join(ROOT, "debug")
 IS_WIN = os.name == "nt"
-OUT_NAME = "FoxCapitalWin.exe" if IS_WIN else "FoxCapital"
+
+# Nombre que produce el spec de PyInstaller (estable, sin versión).
+SPEC_EXE_NAME = "FoxCapitalWin"
+
+
+def read_version():
+    """Lee la versión del archivo VERSION en la raíz del proyecto."""
+    version_file = os.path.join(ROOT, "VERSION")
+    try:
+        with open(version_file, encoding="utf-8") as f:
+            v = f.read().strip()
+        if v:
+            return v
+    except OSError:
+        pass
+    return "2.0"
+
+
+# Nombre final del ejecutable en la raíz, con la versión embebida.
+VERSION = read_version()
+OUT_NAME = f"FoxCapitalWin-{VERSION}.exe" if IS_WIN else f"FoxCapitalTux-{VERSION}"
 
 
 def _rmtree(folder):
@@ -79,12 +99,13 @@ def main():
         print("ERROR: falló la compilación. Se conservó build/ para depurar.")
         sys.exit(ret.returncode)
 
-    built = os.path.join(ROOT, "dist", OUT_NAME)
+    # PyInstaller escribe dist/<SPEC_EXE_NAME>[.exe]; lo renombramos a OUT_NAME.
+    built = os.path.join(ROOT, "dist", SPEC_EXE_NAME + (".exe" if IS_WIN else ""))
     if not os.path.isfile(built):
         print("ERROR: no se generó el ejecutable en dist/.")
         sys.exit(1)
 
-    # 1) Mover el ejecutable a la raíz
+    # 1) Mover el ejecutable a la raíz con nombre versionado
     print(f"  moviendo {OUT_NAME} a la raíz")
     try:
         os.replace(built, root_exe)
@@ -94,15 +115,17 @@ def main():
 
     # 2) Guardar los avisos de dependencias en debug/
     try:
-        exe_stem = OUT_NAME.replace(".exe", "")
-        warn_src = os.path.join(ROOT, "build", exe_stem,
-                                f"warn-{exe_stem}.txt")
+        warn_src = os.path.join(ROOT, "build", SPEC_EXE_NAME,
+                                f"warn-{SPEC_EXE_NAME}.txt")
         if os.path.isfile(warn_src):
             os.makedirs(DEBUG_DIR, exist_ok=True)
-            shutil.copy2(warn_src, os.path.join(DEBUG_DIR, f"warn-{exe_stem}.txt"))
-            print(f"  avisos de PyInstaller guardados en debug/warn-{exe_stem}.txt")
+            shutil.copy2(warn_src,
+                         os.path.join(DEBUG_DIR, f"warn-{SPEC_EXE_NAME}.txt"))
+            print(f"  avisos de PyInstaller guardados en debug/"
+                  f"warn-{SPEC_EXE_NAME}.txt")
         else:
-            print(f"  (aviso) no se encontró warn-{exe_stem}.txt de PyInstaller")
+            print(f"  (aviso) no se encontró warn-{SPEC_EXE_NAME}.txt de "
+                  f"PyInstaller")
     except OSError as exc:
         print(f"  (aviso) no se pudo guardar el warn: {exc}")
 
