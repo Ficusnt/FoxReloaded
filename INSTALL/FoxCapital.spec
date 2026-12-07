@@ -16,11 +16,10 @@ from PyInstaller.utils.hooks import collect_dynamic_libs
 # runtime. Without them the frozen app crashes with
 # ImportError: DLL load failed while importing _rust.
 #
-# Strategy: collect_dynamic_libs for proper relative paths, PLUS a manual
-# walk that copies every .dll from the cryptography package to the bundle
-# root (destination "."). On Windows, _rust.pyd needs its sibling DLLs
-# discoverable at load time; putting them all at the bundle root alongside
-# the exe is the most reliable way to make that happen.
+# Strategy: collect_dynamic_libs for proper relative paths, PLUS explicit
+# binaries for DLLs that live OUTSIDE the cryptography package (e.g.
+# python3t.dll in Python's DLLs dir, which _rust.pyd depends on on GH
+# runners where cryptography installs no sibling .dll files).
 # ---------------------------------------------------------------------------
 _crypto_binaries = list(collect_dynamic_libs("cryptography"))
 
@@ -35,8 +34,15 @@ if _CRYPTO_ROOT and os.path.isdir(_CRYPTO_ROOT):
         for _fname in _files:
             if _fname.endswith(".dll"):
                 _src = os.path.join(_root, _fname)
-                _dest = os.path.join(".", _fname)  # bundle root
+                _dest = os.path.join("cryptography", os.path.relpath(_src, _CRYPTO_ROOT))
                 _crypto_binaries.append((_src, _dest))
+
+# python3t.dll lives in Python's DLLs dir, not inside cryptography/.
+# _rust.pyd on some builds (e.g. GH Python 3.15 / cryptography 51.0.1)
+# depends on it; without it the frozen app crashes at import time.
+_PYTHON_DLLS = os.path.join(sys.prefix, "DLLs", "python3t.dll")
+if os.path.isfile(_PYTHON_DLLS):
+    _crypto_binaries.append((_PYTHON_DLLS, os.path.join("cryptography", "python3t.dll")))
 
 # De-duplicate by destination path
 _seen = set()
