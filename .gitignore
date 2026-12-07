@@ -5,7 +5,7 @@ agendae.cfg
 build/
 dist/
 debug/
-*.spec.bak
+
 
 # Ejecutables compilados en la raíz
 FoxCapital
