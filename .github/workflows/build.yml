@@ -29,8 +29,16 @@ jobs:
           TAG="v${VER}"
           echo "tag=$TAG" >> $GITHUB_OUTPUT
           if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists, skipping"
-            echo "created=false" >> $GITHUB_OUTPUT
+            echo "Tag $TAG already exists locally"
+            if git ls-remote --tags origin "$TAG" >/dev/null 2>&1; then
+              echo "Tag $TAG already exists on remote"
+              echo "created=false" >> $GITHUB_OUTPUT
+            else
+              git config user.name "GitHub Actions"
+              git config user.email "github-actions@github.com"
+              git push origin "$TAG"
+              echo "created=true" >> $GITHUB_OUTPUT
+            fi
           else
             git config user.name "GitHub Actions"
             git config user.email "github-actions@github.com"
