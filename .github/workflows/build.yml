@@ -69,36 +69,38 @@ jobs:
         shell: bash
         run: |
           python -c "
-import os, sys
-print('=== Python prefix:', sys.prefix)
-print('=== DLLs in sys.prefix/DLLs/')
-dll_dir = os.path.join(sys.prefix, 'DLLs')
-if os.path.isdir(dll_dir):
-    for f in sorted(os.listdir(dll_dir)):
-        if f.endswith('.dll'):
-            print(f'  {f}')
-else:
-    print('  (no DLLs dir)')
+            import os, sys
+            print('=== Python prefix:', sys.prefix)
+            print('=== DLLs in sys.prefix/DLLs/')
+            dll_dir = os.path.join(sys.prefix, 'DLLs')
+            if os.path.isdir(dll_dir):
+                for f in sorted(os.listdir(dll_dir)):
+                    if f.endswith('.dll'):
+                        print(f'  {f}')
+            else:
+                print('  (no DLLs dir)')
 
-print('=== DLLs/PDBs in cryptography package')
-import cryptography
-crypto_root = os.path.dirname(cryptography.__file__)
-for r, d, f in os.walk(crypto_root):
-    for fn in f:
-        if fn.endswith(('.dll', '.pyd')):
-            print(f'  {os.path.join(r, fn)}')
+            print('=== DLLs/PDBs in cryptography package')
+            import cryptography
+            crypto_root = os.path.dirname(cryptography.__file__)
+            for r, d, f in os.walk(crypto_root):
+                for fn in f:
+                    if fn.endswith(('.dll', '.pyd')):
+                        print(f'  {os.path.join(r, fn)}')
 
-print('=== _rust.pyd imports (via pefile)')
-try:
-    import pefile
-    rust_pyd = os.path.join(crypto_root, 'hazmat', 'bindings', '_rust.pyd')
-    if os.path.exists(rust_pyd):
-        pe = pefile.PE(rust_pyd)
-        for entry in pe.DIRECTORY_ENTRY_IMPORT:
-            print(f'  {entry.dll.decode()}')
-except Exception as e:
-    print(f'  (could not analyze: {e})')
+            print('=== _rust.pyd imports (via pefile)')
+            try:
+                import pefile
+                rust_pyd = os.path.join(crypto_root, 'hazmat', 'bindings', '_rust.pyd')
+                if os.path.exists(rust_pyd):
+                    pe = pefile.PE(rust_pyd)
+                    for entry in pe.DIRECTORY_ENTRY_IMPORT:
+                        print(f'  {entry.dll.decode()}')
+            except Exception as e:
+                print(f'  (could not analyze: {e})')
           "
+
+      - name: Build executable
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Windows" ]; then
