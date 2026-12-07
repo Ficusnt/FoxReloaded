@@ -2,7 +2,6 @@ name: Build FoxCapital
 
 on:
   push:
-    branches: [main]
     tags: ['v*', 'test*']
   workflow_dispatch:
 
@@ -10,48 +9,7 @@ permissions:
   contents: write
 
 jobs:
-  # When pushing to main, auto-create version tag from VERSION file
-  create-tag:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.tag.outputs.tag }}
-      created: ${{ steps.tag.outputs.created }}
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Read VERSION and create tag
-        id: tag
-        run: |
-          VER=$(cat VERSION | tr -d '[:space:]')
-          TAG="v${VER}"
-          echo "tag=$TAG" >> $GITHUB_OUTPUT
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists locally"
-            if git ls-remote --tags origin "$TAG" >/dev/null 2>&1; then
-              echo "Tag $TAG already exists on remote"
-              echo "created=false" >> $GITHUB_OUTPUT
-            else
-              git config user.name "GitHub Actions"
-              git config user.email "github-actions@github.com"
-              git push origin "$TAG"
-              echo "created=true" >> $GITHUB_OUTPUT
-            fi
-          else
-            git config user.name "GitHub Actions"
-            git config user.email "github-actions@github.com"
-            git tag "$TAG"
-            git push origin "$TAG"
-            echo "created=true" >> $GITHUB_OUTPUT
-          fi
-
-  # Build executable - runs on tag pushes, or after tag creation from main
   build:
-    if: |
-      github.event_name == 'push' && github.ref_type == 'tag' ||
-      github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -62,41 +20,6 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-tags: true
-
-      # ------------------------------------------------------------------
-      # Diagnose: list all DLLs on the GH Windows runner
-      # ------------------------------------------------------------------
-      - name: Diagnose DLLs on GH Windows runner
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          python3 - <<'PYEOF'
-            import os, sys
-            print('=== Python prefix:', sys.prefix)
-            dll_dir = os.path.join(sys.prefix, 'DLLs')
-            if os.path.isdir(dll_dir):
-                for f in sorted(os.listdir(dll_dir)):
-                    if f.endswith('.dll'):
-                        print(f'  DLL: {f}')
-            else:
-                print('  (no DLLs dir)')
-            import cryptography
-            crypto_root = os.path.dirname(cryptography.__file__)
-            print('=== cryptography root:', crypto_root)
-            for r, d, f in os.walk(crypto_root):
-                for fn in f:
-                    if fn.endswith(('.dll', '.pyd')):
-                        print(f'  CRYPTO: {os.path.join(r, fn)}')
-            try:
-                import pefile
-                rust_pyd = os.path.join(crypto_root, 'hazmat', 'bindings', '_rust.pyd')
-                if os.path.exists(rust_pyd):
-                    pe = pefile.PE(rust_pyd)
-                    for entry in pe.DIRECTORY_ENTRY_IMPORT:
-                        print(f'  IMPORT: {entry.dll.decode()}')
-            except Exception as e:
-                print(f'  (pefile analysis failed: {e})')
-          PYEOF
 
       # Windows: setup-python
       - name: Set up Python (Windows)
@@ -158,12 +81,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-      - name: Read VERSION file
-        id: version
-        shell: bash
-        run: |
-          VER=$(cat VERSION | tr -d '[:space:]')
-          echo "version=$VER" >> $GITHUB_OUTPUT
       - name: Download Windows executable
         uses: actions/download-artifact@v4
         with:

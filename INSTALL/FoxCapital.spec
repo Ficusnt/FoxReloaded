@@ -37,12 +37,16 @@ if _CRYPTO_ROOT and os.path.isdir(_CRYPTO_ROOT):
                 _dest = os.path.join("cryptography", os.path.relpath(_src, _CRYPTO_ROOT))
                 _crypto_binaries.append((_src, _dest))
 
-# python3t.dll lives in Python's DLLs dir, not inside cryptography/.
-# _rust.pyd on some builds (e.g. GH Python 3.15 / cryptography 51.0.1)
-# depends on it; without it the frozen app crashes at import time.
-_PYTHON_DLLS = os.path.join(sys.prefix, "DLLs", "python3t.dll")
-if os.path.isfile(_PYTHON_DLLS):
-    _crypto_binaries.append((_PYTHON_DLLS, os.path.join("cryptography", "python3t.dll")))
+# Bundle Python's DLLs directory — _rust.pyd depends on system DLLs like
+# python3t.dll that may live outside cryptography/. This catches everything
+# PyInstaller's static analysis might miss.
+_PYTHON_DLLS_DIR = os.path.join(sys.prefix, "DLLs")
+if os.path.isdir(_PYTHON_DLLS_DIR):
+    for _fname in os.listdir(_PYTHON_DLLS_DIR):
+        if _fname.endswith(".dll"):
+            _src = os.path.join(_PYTHON_DLLS_DIR, _fname)
+            _dest = os.path.join("cryptography", _fname)
+            _crypto_binaries.append((_src, _dest))
 
 # De-duplicate by destination path
 _seen = set()
