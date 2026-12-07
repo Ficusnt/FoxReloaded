@@ -49,10 +49,8 @@ jobs:
 
   # Build executable - runs on tag pushes, or after tag creation from main
   build:
-    needs: create-tag
     if: |
       github.event_name == 'push' && github.ref_type == 'tag' ||
-      needs.create-tag.outputs.created == 'true' ||
       github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.os }}
     strategy:
