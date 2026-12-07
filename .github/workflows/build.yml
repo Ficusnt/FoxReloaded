@@ -70,13 +70,13 @@ jobs:
         shell: bash
         run: |
           python -c "
-import os, cryptography
-root = os.path.dirname(cryptography.__file__)
-print('cryptography root:', root)
-for r, d, f in os.walk(root):
-    for fn in f:
-        if fn.endswith(('.dll', '.pyd')):
-            print(os.path.join(r, fn))
+            import os, cryptography
+            root = os.path.dirname(cryptography.__file__)
+            print('cryptography root:', root)
+            for r, d, f in os.walk(root):
+                for fn in f:
+                    if fn.endswith(('.dll', '.pyd')):
+                        print(os.path.join(r, fn))
           "
 
       - name: Build executable

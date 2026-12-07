@@ -10,6 +10,7 @@ debug/
 # Ejecutables compilados en la raíz
 FoxCapital
 FoxCapital.exe
+*.exe
 
 # Carpetas innecesarias
 PLANILLAS/
