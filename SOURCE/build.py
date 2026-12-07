@@ -25,7 +25,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SPEC = os.path.join(ROOT, "INSTALL", "FoxCapital.spec")
 DEBUG_DIR = os.path.join(ROOT, "debug")
 IS_WIN = os.name == "nt"
-OUT_NAME = "FoxCapital.exe" if IS_WIN else "FoxCapital"
+OUT_NAME = "FoxCapitalWin.exe" if IS_WIN else "FoxCapital"
 
 
 def _rmtree(folder):
@@ -94,14 +94,15 @@ def main():
 
     # 2) Guardar los avisos de dependencias en debug/
     try:
-        warn_src = os.path.join(ROOT, "build", "FoxCapital",
-                                "warn-FoxCapital.txt")
+        exe_stem = OUT_NAME.replace(".exe", "")
+        warn_src = os.path.join(ROOT, "build", exe_stem,
+                                f"warn-{exe_stem}.txt")
         if os.path.isfile(warn_src):
             os.makedirs(DEBUG_DIR, exist_ok=True)
-            shutil.copy2(warn_src, os.path.join(DEBUG_DIR, "warn-FoxCapital.txt"))
-            print("  avisos de PyInstaller guardados en debug/warn-FoxCapital.txt")
+            shutil.copy2(warn_src, os.path.join(DEBUG_DIR, f"warn-{exe_stem}.txt"))
+            print(f"  avisos de PyInstaller guardados en debug/warn-{exe_stem}.txt")
         else:
-            print("  (aviso) no se encontró warn-FoxCapital.txt de PyInstaller")
+            print(f"  (aviso) no se encontró warn-{exe_stem}.txt de PyInstaller")
     except OSError as exc:
         print(f"  (aviso) no se pudo guardar el warn: {exc}")
 

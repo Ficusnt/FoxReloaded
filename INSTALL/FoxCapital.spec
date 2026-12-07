@@ -83,7 +83,7 @@ exe = EXE(
     a.binaries,
     a.datas,
     [],
-    name='FoxCapital',
+    name='FoxCapitalWin',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
