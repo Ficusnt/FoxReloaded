@@ -1,4 +1,4 @@
-# Dependencias de FoxCapital (build y scraper)
+# Dependencias de KitsuKeisuu (build y scraper)
 requests
 beautifulsoup4
 pdfplumber

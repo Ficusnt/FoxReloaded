@@ -1,5 +1,5 @@
 #!/bin/bash
-# FoxCapital - build (Linux).
+# KitsuKeisuu - build (Linux).
 # Crea/usa un venv (.venv) e instala las dependencias, luego compila con
 # build.py. Pensado para Bazzite/WSL: en distros "externally-managed"
 # (PEP 668) el pip global esta bloqueado, por eso usamos un entorno virtual.
@@ -17,7 +17,7 @@ Vpy="$VENV/bin/python"
 PY="python3"
 
 echo "==============================================="
-echo "  FoxCapital - build (Linux)"
+echo "  KitsuKeisuu - build (Linux)"
 echo "==============================================="
 
 # 1) python3, venv/ensurepip, y tkinter disponibles
@@ -115,12 +115,12 @@ else
     "$Vpy" -m pip install -r "$REQ"
 fi
 
-# 4) Compilacion (build.py detecta el SO y deja FoxCapital en la raiz)
+# 4) Compilacion (build.py detecta el SO y deja KitsuKeisuu en la raiz)
 echo ""
 echo "  compilando con build.py..."
 "$Vpy" "$ROOT/SOURCE/build.py"
 
 echo ""
-echo "  Listo! Ejecutable en FoxCapital"
-echo "  (avisos de PyInstaller en debug/warn-FoxCapital.txt)"
+echo "  Listo! Ejecutable en KitsuKeisuu"
+echo "  (avisos de PyInstaller en debug/warn-KitsuKeisuu.txt)"
 echo "==============================================="

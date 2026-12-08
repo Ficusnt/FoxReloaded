@@ -1,9 +1,9 @@
 [Desktop Entry]
 Version=1.0
 Type=Application
-Name=Fox Capital
+Name=KitsuKeisuu
 Comment=Calculadora de capital e interés
-Exec=/RUTA/ABSOLUTA/A/TU/CARPETA/FoxCapital
+Exec=/RUTA/ABSOLUTA/A/TU/CARPETA/KitsuKeisuu
 Path=/RUTA/ABSOLUTA/A/TU/CARPETA
 Icon=/RUTA/ABSOLUTA/A/TU/CARPETA/ICON/fox_icon.png
 Terminal=true

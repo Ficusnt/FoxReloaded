@@ -1,5 +1,5 @@
 # ============================================================
-#  FoxCapital - tablas a actualizar desde agendae.com.ar
+#  KitsuKeisuu - tablas a actualizar desde agendae.com.ar
 # ============================================================
 
 # BCRA

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-scraper.py — Actualiza las tablas de FoxCapital desde agendae.com.ar.
+scraper.py — Actualiza las tablas de KitsuKeisuu desde agendae.com.ar.
 
 Lee credenciales de agendae.cfg y las URLs a actualizar de TABLAS/config.txt.
 Requiere: requests y beautifulsoup4.
 
 Uso directo:
     python scraper.py
-O desde el menú de FoxCapital (opción 0).
+O desde el menú de KitsuKeisuu (opción 0).
 """
 import csv
 import os
@@ -139,7 +139,7 @@ def guardar_configuracion(retencion, tablas):
 
     lines = [
         "# ============================================================",
-        "#  FoxCapital - tablas a actualizar desde agendae.com.ar",
+        "#  KitsuKeisuu - tablas a actualizar desde agendae.com.ar",
         "# ============================================================",
         "",
     ]

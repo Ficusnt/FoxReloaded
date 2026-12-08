@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-build.py — Compila FoxCapital con PyInstaller usando FoxCapital.spec.
+build.py — Compila KitsuKeisuu con PyInstaller usando KitsuKeisuu.spec.
 
 OS-agnóstico: detecta dónde se ejecuta y genera el ejecutable correcto.
-    - Windows:  FoxCapital.exe   (con icono ICON/fox.ico)
-    - Linux:    FoxCapital       (ELF, sin icono)
+    - Windows:  KitsuKeisuu.exe   (con icono ICON/fox.ico)
+    - Linux:    KitsuKeisuu       (ELF, sin icono)
 
 El ejecutable final queda en la raíz del proyecto; build/ y dist/ se
-borran (son intermedios). En debug/ se guarda warn-FoxCapital.txt con
+borran (son intermedios). En debug/ se guarda warn-KitsuKeisuu.txt con
 los avisos de dependencias de PyInstaller.
 
 Uso:
@@ -22,12 +22,12 @@ import time
 
 # build.py vive en SOURCE/; la raíz del proyecto es su carpeta padre.
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SPEC = os.path.join(ROOT, "INSTALL", "FoxCapital.spec")
+SPEC = os.path.join(ROOT, "INSTALL", "KitsuKeisuu.spec")
 DEBUG_DIR = os.path.join(ROOT, "debug")
 IS_WIN = os.name == "nt"
 
 # Nombre que produce el spec de PyInstaller (estable, sin versión).
-SPEC_EXE_NAME = "FoxCapitalWin"
+SPEC_EXE_NAME = "KitsuKeisuuWin"
 
 
 def read_version():
@@ -45,7 +45,7 @@ def read_version():
 
 # Nombre final del ejecutable en la raíz, con la versión embebida.
 VERSION = read_version()
-OUT_NAME = f"FoxCapitalWin-{VERSION}.exe" if IS_WIN else f"FoxCapitalTux-{VERSION}"
+OUT_NAME = f"KitsuKeisuu-Win-{VERSION}.exe" if IS_WIN else f"KitsuKeisuu-Tux-{VERSION}"
 
 
 def _rmtree(folder):
@@ -68,7 +68,7 @@ def _rmtree(folder):
 
 def main():
     print("=" * 60)
-    print(f"  FoxCapital build ({'Windows' if IS_WIN else 'Linux'})")
+    print(f"  KitsuKeisuu build ({'Windows' if IS_WIN else 'Linux'})")
     print("=" * 60)
 
     try:

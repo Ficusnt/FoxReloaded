@@ -4,7 +4,7 @@ rem para que build.py (en SOURCE/) y sus rutas resuelvan correctamente.
 cd /d "%~dp0.."
 
 echo =============================================
-echo   FoxCapital - build (Windows)
+echo   KitsuKeisuu - build (Windows)
 echo =============================================
 
 python SOURCE\build.py
@@ -16,5 +16,5 @@ if errorlevel 1 (
 )
 
 echo.
-echo Listo! Ejecutable en FoxCapital.exe
+echo Listo! Ejecutable en KitsuKeisuu.exe
 pause

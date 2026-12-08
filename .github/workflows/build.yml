@@ -1,4 +1,4 @@
-name: Build FoxCapital
+name: Build KitsuKeisuu
 
 on:
   workflow_dispatch:
@@ -79,10 +79,10 @@ jobs:
       - name: Upload executable artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FoxCapital-${{ matrix.os }}-${{ steps.version.outputs.version }}
+          name: KitsuKeisuu-${{ matrix.os }}-${{ steps.version.outputs.version }}
           path: |
-            FoxCapitalWin-*.exe
-            FoxCapitalTux-*
+            KitsuKeisuu-Win-*.exe
+            KitsuKeisuu-Tux-*
 
       # ---- Upload PyInstaller diagnostics (best-effort, never fails the build) ----
       - name: Upload debug diagnostics
@@ -90,5 +90,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: FoxCapital-debug-${{ matrix.os }}-${{ steps.version.outputs.version }}
+          name: KitsuKeisuu-debug-${{ matrix.os }}-${{ steps.version.outputs.version }}
           path: debug/
