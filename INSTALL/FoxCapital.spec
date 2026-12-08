@@ -8,15 +8,39 @@ import os
 import sys
 
 # cryptography (used by pdfplumber/pdfminer) bundles native extensions
-# (e.g. the Rust-backed _rust module). We do NOT manually collect DLLs here:
-# PyInstaller's built-in cryptography hook already discovers and bundles
-# them correctly. Manually adding binaries on top causes duplicate/malformed
-# extraction paths (e.g. libcrypto-3.dll\libcrypto-3.dll).
+# (e.g. the Rust-backed _rust module) that PyInstaller cannot always
+# discover through static analysis. Without them the frozen app crashes
+# with ImportError: DLL load failed while importing _rust.
 #
-# The runtime hook (_runtime_hook_crypto.py) adds _MEIPASS and every
-# directory under it that contains .dll files to Windows' DLL search path,
-# so _rust.pyd finds libcrypto-3.dll, python3t.dll, etc. at load time.
+# Strategy: walk the cryptography package directory ourselves and add
+# every .dll with a flat basename destination, so PyInstaller never
+# tries to extract a DLL into a directory named after itself.
+# Python's own DLLs dir is also scanned for strays (e.g. python3t.dll).
 _crypto_binaries = []
+_seen = set()
+
+try:
+    import cryptography
+    _crypt_root = os.path.dirname(cryptography.__file__)
+    if _crypt_root and os.path.isdir(_crypt_root):
+        for _root, _dirs, _files in os.walk(_crypt_root):
+            for _f in _files:
+                if _f.endswith(".dll") and _f not in _seen:
+                    _seen.add(_f)
+                    _crypto_binaries.append(
+                        (os.path.join(_root, _f), _f)
+                    )
+except ImportError:
+    pass
+
+_DLLS_DIR = os.path.join(sys.prefix, "DLLs")
+if os.path.isdir(_DLLS_DIR):
+    for _f in os.listdir(_DLLS_DIR):
+        if _f.endswith(".dll") and _f not in _seen:
+            _seen.add(_f)
+            _crypto_binaries.append(
+                (os.path.join(_DLLS_DIR, _f), _f)
+            )
 
 _crypto_hidden = [
     "cryptography.hazmat.primitives.ciphers._rust",
