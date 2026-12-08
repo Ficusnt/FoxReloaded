@@ -15,18 +15,27 @@ from PyInstaller.utils.hooks import collect_dynamic_libs
 # runtime. Without them the frozen app crashes with
 # ImportError: DLL load failed while importing _rust.
 #
-# collect_dynamic_libs finds every DLL inside the cryptography package and
-# places it at the correct bundle location. We additionally scan Python's
-# own DLLs dir for any stray DLLs _rust.pyd might need (e.g. python3t.dll),
-# but only if they aren't already covered by collect_dynamic_libs.
-_crypto_binaries = list(collect_dynamic_libs("cryptography"))
+# collect_dynamic_libs finds every DLL inside the cryptography package.
+# We flatten every destination to a bare filename (no subdirectory
+# components) so PyInstaller never tries to extract a DLL into a
+# directory named after itself (e.g. libcrypto-3.dll\libcrypto-3.dll).
+# Python's own DLLs dir is also scanned for any stray DLLs _rust.pyd
+# might need (e.g. python3t.dll), skipping anything already covered.
+_crypto_binaries = []
+_seen_dests = set()
+
+for _src, _dest in collect_dynamic_libs("cryptography"):
+    _flat = os.path.basename(_dest)
+    if _flat not in _seen_dests:
+        _seen_dests.add(_flat)
+        _crypto_binaries.append((_src, _flat))
 
 _PYTHON_DLLS_DIR = os.path.join(sys.prefix, "DLLs")
 if os.path.isdir(_PYTHON_DLLS_DIR):
-    existing_dests = {dest for _, dest in _crypto_binaries}
     for _fname in os.listdir(_PYTHON_DLLS_DIR):
-        if _fname.endswith(".dll") and _fname not in existing_dests:
+        if _fname.endswith(".dll") and _fname not in _seen_dests:
             _src = os.path.join(_PYTHON_DLLS_DIR, _fname)
+            _seen_dests.add(_fname)
             _crypto_binaries.append((_src, _fname))
 
 _crypto_hidden = [
