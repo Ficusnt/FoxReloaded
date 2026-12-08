@@ -34,14 +34,22 @@ jobs:
         if: runner.os == 'Windows'
         uses: actions/setup-python@v5
         with:
-          python-version: '3.x'
+          python-version: '3.14.10'
 
       - name: Install Python dependencies (Windows)
         if: runner.os == 'Windows'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+          python -m pip install --upgrade pip
 
+      - name: Diagnose Windows build environment
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python --version
+          python -m pip show pyinstaller cryptography pdfplumber
+          python -c "import cryptography; print('Cryptography:', cryptography.__version__); from cryptography.hazmat.primitives.ciphers import Cipher; print('Cryptography import OK')"
       # ---- Linux: mirror INSTALL/install.sh (externally-managed PEP 668) ----
       - name: Install system dependencies (Linux)
         if: runner.os == 'Linux'
@@ -55,6 +63,7 @@ jobs:
           python3 -m venv .venv
           .venv/bin/python -m pip install --upgrade pip
           .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip install --upgrade pip
 
       # ---- Build the executable via SOURCE/build.py ----
       - name: Build executable
