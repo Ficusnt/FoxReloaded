@@ -28,7 +28,7 @@ try:
                 if _f.endswith(".dll") and _f not in _seen:
                     _seen.add(_f)
                     _crypto_binaries.append(
-                        (os.path.join(_root, _f), _f)
+                        (os.path.join(_root, _f), ".")
                     )
 except ImportError:
     pass
@@ -39,7 +39,7 @@ if os.path.isdir(_DLLS_DIR):
         if _f.endswith(".dll") and _f not in _seen:
             _seen.add(_f)
             _crypto_binaries.append(
-                (os.path.join(_DLLS_DIR, _f), _f)
+                (os.path.join(_DLLS_DIR, _f), ".")
             )
 
 _crypto_hidden = [
