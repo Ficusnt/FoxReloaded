@@ -15,35 +15,19 @@ from PyInstaller.utils.hooks import collect_dynamic_libs
 # runtime. Without them the frozen app crashes with
 # ImportError: DLL load failed while importing _rust.
 #
-# Strategy: collect_dynamic_libs places every cryptography .dll at the
-# bundle root (not nested under cryptography/), which is where Windows'
-# DLL search finds them when loading _rust.pyd. Python's own DLLs dir is
-# also scanned for any stray DLLs _rust.pyd might need (e.g. python3t.dll).
+# collect_dynamic_libs finds every DLL inside the cryptography package and
+# places it at the correct bundle location. We additionally scan Python's
+# own DLLs dir for any stray DLLs _rust.pyd might need (e.g. python3t.dll),
+# but only if they aren't already covered by collect_dynamic_libs.
 _crypto_binaries = list(collect_dynamic_libs("cryptography"))
-
-try:
-    import cryptography
-    _CRYPTO_ROOT = os.path.dirname(cryptography.__file__)
-except ImportError:
-    _CRYPTO_ROOT = None
-
-if _CRYPTO_ROOT and os.path.isdir(_CRYPTO_ROOT):
-    for _root, _dirs, _files in os.walk(_CRYPTO_ROOT):
-        for _fname in _files:
-            if _fname.endswith(".dll"):
-                _src = os.path.join(_root, _fname)
-                _dest = os.path.basename(_src)
-                if (_src, _dest) not in _crypto_binaries:
-                    _crypto_binaries.append((_src, _dest))
 
 _PYTHON_DLLS_DIR = os.path.join(sys.prefix, "DLLs")
 if os.path.isdir(_PYTHON_DLLS_DIR):
+    existing_dests = {dest for _, dest in _crypto_binaries}
     for _fname in os.listdir(_PYTHON_DLLS_DIR):
-        if _fname.endswith(".dll"):
+        if _fname.endswith(".dll") and _fname not in existing_dests:
             _src = os.path.join(_PYTHON_DLLS_DIR, _fname)
-            _dest = _fname
-            if (_src, _dest) not in _crypto_binaries:
-                _crypto_binaries.append((_src, _dest))
+            _crypto_binaries.append((_src, _fname))
 
 _crypto_hidden = [
     "cryptography.hazmat.primitives.ciphers._rust",
