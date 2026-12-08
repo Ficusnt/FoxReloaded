@@ -9,18 +9,16 @@ import sys
 
 from PyInstaller.utils.hooks import collect_dynamic_libs
 
-# ---------------------------------------------------------------------------
 # cryptography (used by pdfplumber/pdfminer) bundles native extensions
 # (e.g. the Rust-backed _rust module) that PyInstaller cannot discover
 # through static analysis because they are loaded via importlib/ctypes at
 # runtime. Without them the frozen app crashes with
 # ImportError: DLL load failed while importing _rust.
 #
-# Strategy: collect_dynamic_libs for proper relative paths, PLUS explicit
-# binaries for DLLs that live OUTSIDE the cryptography package (e.g.
-# python3t.dll in Python's DLLs dir, which _rust.pyd depends on on GH
-# runners where cryptography installs no sibling .dll files).
-# ---------------------------------------------------------------------------
+# Strategy: collect_dynamic_libs places every cryptography .dll at the
+# bundle root (not nested under cryptography/), which is where Windows'
+# DLL search finds them when loading _rust.pyd. Python's own DLLs dir is
+# also scanned for any stray DLLs _rust.pyd might need (e.g. python3t.dll).
 _crypto_binaries = list(collect_dynamic_libs("cryptography"))
 
 try:
@@ -34,28 +32,18 @@ if _CRYPTO_ROOT and os.path.isdir(_CRYPTO_ROOT):
         for _fname in _files:
             if _fname.endswith(".dll"):
                 _src = os.path.join(_root, _fname)
-                _dest = os.path.join("cryptography", os.path.relpath(_src, _CRYPTO_ROOT))
-                _crypto_binaries.append((_src, _dest))
+                _dest = os.path.basename(_src)
+                if (_src, _dest) not in _crypto_binaries:
+                    _crypto_binaries.append((_src, _dest))
 
-# Bundle Python's DLLs directory — _rust.pyd depends on system DLLs like
-# python3t.dll that may live outside cryptography/. This catches everything
-# PyInstaller's static analysis might miss.
 _PYTHON_DLLS_DIR = os.path.join(sys.prefix, "DLLs")
 if os.path.isdir(_PYTHON_DLLS_DIR):
     for _fname in os.listdir(_PYTHON_DLLS_DIR):
         if _fname.endswith(".dll"):
             _src = os.path.join(_PYTHON_DLLS_DIR, _fname)
-            _dest = os.path.join("cryptography", _fname)
-            _crypto_binaries.append((_src, _dest))
-
-# De-duplicate by destination path
-_seen = set()
-_crypto_binaries_unique = []
-for _src, _dest in _crypto_binaries:
-    if _dest not in _seen:
-        _seen.add(_dest)
-        _crypto_binaries_unique.append((_src, _dest))
-_crypto_binaries = _crypto_binaries_unique
+            _dest = _fname
+            if (_src, _dest) not in _crypto_binaries:
+                _crypto_binaries.append((_src, _dest))
 
 _crypto_hidden = [
     "cryptography.hazmat.primitives.ciphers._rust",
