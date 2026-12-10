@@ -30,19 +30,20 @@ jobs:
           echo "version=$VER" >> $GITHUB_OUTPUT
           echo "Building version: $VER"
 
-      # ---- Windows: setup-python + requirements.txt ----
+      # ---- Set up Python (both platforms) ----
+      # Pin to 3.12: its wheels have broad GLIBC compatibility, avoiding the
+      # "libpython3.14.so requires GLIBC 2.38" failure on older Linux runners.
       - name: Set up Python (Windows)
         if: runner.os == 'Windows'
         uses: actions/setup-python@v5
         with:
-          python-version: '3.14.10'
+          python-version: '3.12'
 
       - name: Install Python dependencies (Windows)
         if: runner.os == 'Windows'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
-          python -m pip install --upgrade pip
 
       - name: Diagnose Windows build environment
         if: runner.os == 'Windows'
@@ -51,20 +52,23 @@ jobs:
           python --version
           python -m pip show pyinstaller cryptography pdfplumber
           python -c "import cryptography; print('Cryptography:', cryptography.__version__); from cryptography.hazmat.primitives.ciphers import Cipher; print('Cryptography import OK')"
-      # ---- Linux: mirror INSTALL/install.sh (externally-managed PEP 668) ----
+      - name: Set up Python (Linux)
+        if: runner.os == 'Linux'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Install system dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-tk python3-venv
+          sudo apt-get install -y python3-tk
 
-      - name: Create venv and install dependencies (Linux)
+      - name: Install Python dependencies (Linux)
         if: runner.os == 'Linux'
         run: |
-          python3 -m venv .venv
-          .venv/bin/python -m pip install --upgrade pip
-          .venv/bin/python -m pip install -r requirements.txt
-          .venv/bin/python -m pip install --upgrade pip
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
 
       # ---- Build the executable via SOURCE/build.py ----
       - name: Build executable
@@ -73,7 +77,7 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then
             python SOURCE/build.py
           else
-            .venv/bin/python SOURCE/build.py
+            python SOURCE/build.py
           fi
 
       # ---- Upload the versioned executable as a workflow artifact ----
